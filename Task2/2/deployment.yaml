@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: testapp-deployment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: testapp
+  template:
+    metadata:
+      labels:
+        app: testapp
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: testapp
+          image: ghcr.io/yandex-practicum/scaletestapp@sha256:eff20ae3ae2d596375f9ed6d612a78d149a35a66cd2907ea90d7175ca918c993
+          ports:
+            - containerPort: 8080
+              name: metrics  # полезно назвать порт
+          resources:
+            requests:
+              memory: "10Mi"
+            limits:
+              memory: "15Mi"
+
+
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: testapp-service
+  namespace: default
+spec:
+  type: ClusterIP
+  selector:
+    app: testapp
+  ports:
+    - name: metrics      # ← ДОБАВЬТЕ ЭТУ СТРОКУ
+      port: 8080
+      targetPort: 8080
+      protocol: TCP
+---
+# ServiceMonitor для сбора метрик Prometheus
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: testapp-monitor
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: testapp
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s
+  namespaceSelector:
+    matchNames:
+      - default
